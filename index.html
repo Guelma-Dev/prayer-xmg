@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>عداد الصلاة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#050810;--glass:rgba(255,255,255,.04);--acc:#60a5fa;--acc-glow:rgba(96,165,250,.25);--text:#e2e8f0;--dim:#64748b}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Amiri',serif;background:var(--bg);color:var(--text);direction:rtl;-webkit-tap-highlight-color:transparent}
+#stars-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+.screen{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity .45s ease,visibility .45s}
+.screen.active{opacity:1;visibility:visible}
+/* ─── Screen 1: Selection ─── */
+.selection-wrap{width:min(92vw,520px);max-height:90vh;overflow-y:auto;padding:1rem}
+.selection-wrap::-webkit-scrollbar{width:4px}
+.selection-wrap::-webkit-scrollbar-thumb{background:var(--acc);border-radius:4px}
+.sel-title{font-size:1.6rem;text-align:center;margin-bottom:.3rem;color:var(--acc)}
+.sel-sub{font-size:.9rem;text-align:center;color:var(--dim);margin-bottom:1.2rem}
+.prayer-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.75rem;margin-bottom:1rem}
+.p-card{background:var(--glass);border:1.5px solid rgba(255,255,255,.08);border-radius:16px;padding:1rem .6rem;text-align:center;cursor:pointer;transition:all .25s ease;position:relative;overflow:hidden}
+.p-card:hover,.p-card:focus-visible{border-color:var(--acc);box-shadow:0 0 18px var(--acc-glow);transform:translateY(-2px)}
+.p-card .ico{font-size:2rem;margin-bottom:.3rem}
+.p-card .nm{font-size:1.15rem;font-weight:700;margin-bottom:.15rem}
+.p-card .det{font-size:.75rem;color:var(--dim);font-family:'IBM Plex Mono',monospace}
+.p-card::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,var(--acc-glow),transparent 60%);opacity:0;transition:opacity .25s}
+.p-card:hover::after{opacity:.35}
+.custom-row{display:flex;gap:.5rem;align-items:center;justify-content:center}
+.custom-input{width:90px;background:var(--glass);border:1.5px solid rgba(255,255,255,.12);border-radius:10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:1.1rem;text-align:center;padding:.45rem .3rem;outline:none}
+.custom-input:focus{border-color:var(--acc)}
+.custom-btn{background:var(--glass);border:1.5px solid rgba(255,255,255,.1);border-radius:12px;color:var(--text);font-family:'Amiri',serif;font-size:1rem;padding:.55rem 1.2rem;cursor:pointer;transition:all .2s}
+.custom-btn:hover{border-color:var(--acc);box-shadow:0 0 14px var(--acc-glow)}
+/* ─── Screen 2: Counter ─── */
+.counter-wrap{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;padding:.6rem;gap:.55rem;overflow-y:auto}
+.ctr-header{width:min(92vw,520px);display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.back-btn{background:none;border:none;color:var(--text);font-size:1.3rem;cursor:pointer;padding:.3rem .6rem;border-radius:8px;transition:background .2s}
+.back-btn:hover{background:var(--glass)}
+.prayer-name{font-size:1.15rem;font-weight:700;color:var(--acc)}
+.raka-badge{font-family:'IBM Plex Mono',monospace;font-size:.85rem;color:var(--dim)}
+.status-badge{display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--dim)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;transition:background .3s}
+.status-dot.in-sujood{background:#facc15}
+.status-dot.stopped{background:#f87171}
+.canvas-wrap{position:relative;width:min(88vw,420px);aspect-ratio:1/1;max-height:52vh}
+#draw-canvas{width:100%;height:100%;border-radius:20px;background:radial-gradient(circle,rgba(96,165,250,.03),transparent 70%)}
+#flash-canvas{position:absolute;inset:0;border-radius:20px;pointer-events:none}
+.raka-card{display:flex;flex-direction:column;align-items:center;gap:.2rem}
+.raka-num{font-family:'IBM Plex Mono',monospace;font-size:64px;font-weight:600;color:var(--acc);line-height:1;transition:transform .2s}
+.raka-num.pop{animation:popNum .35s ease}
+@keyframes popNum{0%{transform:scale(1)}50%{transform:scale(1.18)}100%{transform:scale(1)}}
+.sajda-dots{display:flex;gap:.6rem}
+.s-dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--dim);transition:all .3s}
+.s-dot.filled{background:var(--acc);border-color:var(--acc);box-shadow:0 0 8px var(--acc-glow)}
+.sajda-text{font-size:.8rem;color:var(--dim);font-family:'IBM Plex Mono',monospace}
+.progress-bar{width:min(88vw,420px);height:6px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;width:0%;background:var(--acc);border-radius:3px;transition:width .35s ease}
+.sens-row{width:min(88vw,420px);display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--dim)}
+.sens-row input[type=range]{flex:1;accent-color:var(--acc);height:4px;cursor:pointer}
+.ctr-actions{display:flex;gap:.6rem}
+.act-btn{background:var(--glass);border:1.5px solid rgba(255,255,255,.1);border-radius:12px;color:var(--text);font-family:'Amiri',serif;font-size:.95rem;padding:.45rem 1.1rem;cursor:pointer;transition:all .2s}
+.act-btn:hover{border-color:var(--acc)}
+/* ─── Screen 3: Complete ─── */
+.complete-wrap{display:flex;flex-direction:column;align-items:center;gap:1rem;text-align:center;padding:1.5rem}
+.check-ico{font-size:5rem;filter:drop-shadow(0 0 24px var(--acc-glow));animation:fadeUp .6s ease both}
+.complete-title{font-size:2rem;font-weight:700;color:var(--acc);animation:fadeUp .6s .15s ease both}
+.complete-sub{font-size:1.1rem;color:var(--dim);animation:fadeUp .6s .3s ease both}
+.stats-card{background:var(--glass);border:1.5px solid rgba(255,255,255,.08);border-radius:20px;padding:1.2rem 2rem;display:flex;gap:2rem;animation:fadeUp .6s .45s ease both}
+.stat{text-align:center}
+.stat-val{font-family:'IBM Plex Mono',monospace;font-size:2rem;font-weight:600;color:var(--acc)}
+.stat-lbl{font-size:.8rem;color:var(--dim);margin-top:.15rem}
+.restart-btn{background:var(--acc);color:#050810;border:none;border-radius:14px;font-family:'Amiri',serif;font-size:1.1rem;font-weight:700;padding:.6rem 2rem;cursor:pointer;animation:fadeUp .6s .6s ease both;transition:transform .15s}
+.restart-btn:hover{transform:scale(1.05)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+/* ─── Loading overlay ─── */
+.loader{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;transition:opacity .5s}
+.loader.hidden{opacity:0;pointer-events:none}
+.spinner{width:36px;height:36px;border:3px solid var(--glass);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader-text{font-size:1rem;color:var(--dim)}
+@media(max-width:400px){.raka-num{font-size:48px}.prayer-grid{gap:.5rem}.p-card{padding:.7rem .4rem}.stats-card{gap:1.2rem;padding:1rem 1.4rem}}
+</style>
+</head>
+<body>
+
+<canvas id="stars-canvas"></canvas>
+
+<!-- Loading -->
+<div class="loader" id="loader">
+  <div class="spinner"></div>
+  <div class="loader-text">جارِ تحميل نموذج الكشف عن الوضعية…</div>
+</div>
+
+<!-- Screen 1: Selection -->
+<div class="screen" id="screen-select">
+  <div class="selection-wrap">
+    <div class="sel-title">🕌 عداد الصلاة</div>
+    <div class="sel-sub">اختر الصلاة التي تريد عدّها</div>
+    <div class="prayer-grid" id="prayer-grid"></div>
+    <div class="custom-row">
+      <input type="number" class="custom-input" id="custom-raka" min="1" max="99" placeholder="ركعات">
+      <button class="custom-btn" id="custom-start">بدء</button>
+    </div>
+  </div>
+</div>
+
+<!-- Screen 2: Counter -->
+<div class="screen" id="screen-counter">
+  <div class="counter-wrap">
+    <div class="ctr-header">
+      <button class="back-btn" id="back-btn">→</button>
+      <span class="prayer-name" id="ctr-prayer-name"></span>
+      <span class="raka-badge" id="ctr-raka-badge"></span>
+      <div class="status-badge"><span class="status-dot" id="status-dot"></span><span id="status-text">جاهز</span></div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="draw-canvas" width="420" height="420"></canvas>
+      <canvas id="flash-canvas" width="420" height="420"></canvas>
+    </div>
+    <div class="raka-card">
+      <div class="raka-num" id="raka-num">0</div>
+      <div class="sajda-dots"><span class="s-dot" id="sd1"></span><span class="s-dot" id="sd2"></span></div>
+      <div class="sajda-text" id="sajda-text">0 / 0 سجدة</div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="sens-row">
+      <span>حساسية:</span>
+      <input type="range" id="sens-slider" min="10" max="100" value="65">
+      <span id="sens-val">65</span>
+    </div>
+    <div id="debug-info" style="width:min(88vw,420px);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--dim);text-align:center;direction:ltr;word-break:break-all;background:rgba(0,0,0,.3);border-radius:8px;padding:.4rem .6rem"></div>
+    <div class="ctr-actions">
+      <button class="act-btn" id="pause-btn">⏸ إيقاف مؤقت</button>
+      <button class="act-btn" id="reset-btn">↺ إعادة</button>
+    </div>
+  </div>
+</div>
+
+<!-- Screen 3: Complete -->
+<div class="screen" id="screen-complete">
+  <div class="complete-wrap">
+    <div class="check-ico">✅</div>
+    <div class="complete-title">اكتملت الصلاة!</div>
+    <div class="complete-sub" id="complete-sub"></div>
+    <div class="stats-card">
+      <div class="stat"><div class="stat-val" id="stat-raka"></div><div class="stat-lbl">ركعة</div></div>
+      <div class="stat"><div class="stat-val" id="stat-sajda"></div><div class="stat-lbl">سجدة</div></div>
+    </div>
+    <button class="restart-btn" id="restart-btn">↺ صلاة جديدة</button>
+  </div>
+</div>
+
+<!-- Hidden video -->
+<video id="webcam" autoplay playsinline style="display:none"></video>
+
+<script type="module">
+(function(){
+'use strict';
+
+/* ─── Prayer Data ─── */
+const PRAYERS=[
+  {id:'fajr',name:'الفجر',raka:2,ico:'🌅',color:'#60a5fa'},
+  {id:'dhuhr',name:'الظهر',raka:4,ico:'☀️',color:'#fcd34d'},
+  {id:'asr',name:'العصر',raka:4,ico:'🌇',color:'#fb923c'},
+  {id:'maghrib',name:'المغرب',raka:3,ico:'🌅',color:'#f87171'},
+  {id:'isha',name:'العشاء',raka:4,ico:'🌙',color:'#c084fc'},
+  {id:'witr',name:'الوتر',raka:3,ico:'⭐',color:'#4ade80'},
+];
+
+/* ─── DOM refs ─── */
+const $=id=>document.getElementById(id);
+const loader=$('loader'),starsCanvas=$('stars-canvas'),starsCtx=starsCanvas.getContext('2d');
+const screenSelect=$('screen-select'),screenCounter=$('screen-counter'),screenComplete=$('screen-complete');
+const prayerGrid=$('prayer-grid'),customInput=$('custom-raka'),customStart=$('custom-start');
+const backBtn=$('back-btn'),ctrPrayerName=$('ctr-prayer-name'),ctrRakaBadge=$('ctr-raka-badge');
+const statusDot=$('status-dot'),statusText=$('status-text');
+const drawCanvas=$('draw-canvas'),flashCanvas=$('flash-canvas');
+const drawCtx=drawCanvas.getContext('2d'),flashCtx=flashCanvas.getContext('2d');
+const rakaNum=$('raka-num'),sd1=$('sd1'),sd2=$('sd2'),sajdaText=$('sajda-text');
+const progressFill=$('progress-fill'),sensSlider=$('sens-slider'),sensVal=$('sens-val');
+const pauseBtn=$('pause-btn'),resetBtn=$('reset-btn');
+const completeSub=$('complete-sub'),statRaka=$('stat-raka'),statSajda=$('stat-sajda'),restartBtn=$('restart-btn');
+const video=$('webcam');
+
+let stream=null,poseLandmarker=null;
+let currentPrayer=null,targetRaka=0,targetSajda=0;
+let rakaCount=0,sajdaInRaka=0,totalSajda=0;
+let paused=false,inSujood=false,sujoodCooldown=false;
+let threshold=-0.28,recovery=-0.16;
+let flashFrames=0;
+let loopRunning=false,lastFrameTime=0;
+let stars=[];
+
+/* ─── Stars Background ─── */
+function initStars(){
+  starsCanvas.width=window.innerWidth;starsCanvas.height=window.innerHeight;
+  stars=[];
+  for(let i=0;i<80;i++){
+    stars.push({x:Math.random()*starsCanvas.width,y:Math.random()*starsCanvas.height,
+      r:Math.random()*1.5+.3,base:Math.random(),speed:Math.random()*.008+.002});
+  }
+}
+function drawStars(t){
+  starsCtx.clearRect(0,0,starsCanvas.width,starsCanvas.height);
+  for(const s of stars){
+    const o=.3+.7*(.5+.5*Math.sin(t*s.speed+s.base*Math.PI*2));
+    starsCtx.beginPath();starsCtx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    starsCtx.fillStyle=`rgba(255,255,255,${o})`;starsCtx.fill();
+  }
+}
+
+/* ─── Screen Management ─── */
+function showScreen(id){
+  [screenSelect,screenCounter,screenComplete].forEach(s=>s.classList.remove('active'));
+  $(id).classList.add('active');
+}
+
+/* ─── Build Prayer Grid ─── */
+function buildGrid(){
+  prayerGrid.innerHTML='';
+  for(const p of PRAYERS){
+    const d=document.createElement('div');
+    d.className='p-card';d.tabIndex=0;
+    d.style.setProperty('--c',p.color);
+    d.innerHTML=`<div class="ico">${p.ico}</div><div class="nm">${p.name}</div><div class="det">${p.raka} ركعة · ${p.raka*2} سجدة</div>`;
+    d.addEventListener('click',()=>startPrayer(p));
+    d.addEventListener('mouseenter',()=>{d.style.borderColor=p.color;d.style.boxShadow=`0 0 18px ${p.color}40`});
+    d.addEventListener('mouseleave',()=>{d.style.borderColor='rgba(255,255,255,.08)';d.style.boxShadow='none'});
+    prayerGrid.appendChild(d);
+  }
+}
+
+/* ─── Start Prayer ─── */
+function startPrayer(p){
+  currentPrayer=p;
+  targetRaka=p.raka;targetSajda=p.raka*2;
+  rakaCount=0;sajdaInRaka=0;totalSajda=0;
+  paused=false;inSujood=false;sujoodCooldown=false;flashFrames=0;
+
+  document.documentElement.style.setProperty('--acc',p.color);
+  document.documentElement.style.setProperty('--acc-glow',p.color+'40');
+
+  ctrPrayerName.textContent=p.ico+' '+p.name;
+  updateRakaBadge();
+  updateUI();
+  showScreen('screen-counter');
+  startCamera();
+  startLoop();
+}
+
+function updateRakaBadge(){ctrRakaBadge.textContent=`0 / ${targetRaka} ركعة`}
+
+/* ─── Update UI ─── */
+function updateUI(){
+  rakaNum.textContent=rakaCount;
+  sd1.classList.toggle('filled',sajdaInRaka>=1);
+  sd2.classList.toggle('filled',sajdaInRaka>=2);
+  sajdaText.textContent=`${totalSajda} / ${targetSajda} سجدة`;
+  progressFill.style.width=`${(totalSajda/targetSajda)*100}%`;
+  updateRakaBadge();
+}
+
+/* ─── Camera ─── */
+async function startCamera(){
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}}});
+    video.srcObject=stream;
+    await new Promise(r=>video.onloadedmetadata=r);
+    await video.play();
+  }catch(e){
+    alert('تعذر الوصول للكاميرا: '+e.message);
+    stopCamera();goHome();
+  }
+}
+function stopCamera(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  video.srcObject=null;
+}
+
+/* ─── MediaPipe Pose Landmarker ─── */
+async function loadModel(){
+  try{
+    console.log('[1/3] تحميل المكتبة...');
+    loader.querySelector('.loader-text').textContent='جارِ تحميل المكتبة...';
+    const visionModule=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/+esm');
+    const{FilesetResolver,PoseLandmarker}=visionModule;
+    console.log('[2/3] تحميل ملفات WASM...');
+    loader.querySelector('.loader-text').textContent='جارِ تحميل ملفات WASM...';
+    const wasm=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm');
+    console.log('[3/3] تحميل النموذج...');
+    loader.querySelector('.loader-text').textContent='جارِ تحميل النموذج (قد يأخذ عدة ثوانٍ)...';
+    poseLandmarker=await PoseLandmarker.createFromOptions(wasm,{
+      baseOptions:{
+        modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task',
+        delegate:'CPU'
+      },
+      runningMode:'VIDEO',
+      numPoses:1
+    });
+    console.log('تم التحميل بنجاح ✓');
+    loader.classList.add('hidden');
+    showScreen('screen-select');
+  }catch(e){
+    console.error('Model load error:',e);
+    loader.querySelector('.loader-text').innerHTML='خطأ في تحميل النموذج<br><small style="opacity:.6">'+e.message+'</small><br><button onclick="location.reload()" style="margin-top:.5rem;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#e2e8f0;padding:.4rem 1.2rem;border-radius:8px;cursor:pointer">إعادة محاولة</button>';
+  }
+}
+
+/* ─── Sensitivity ─── */
+function updateThreshold(){
+  const s=parseInt(sensSlider.value);
+  threshold=-0.28+(0.24*s/100);
+  recovery=threshold+0.12;
+  sensVal.textContent=s;
+}
+
+/* ─── Detection ─── */
+function detect(){
+  if(!poseLandmarker||paused||!stream)return;
+  const ts=performance.now();
+  const debugEl=$('debug-info');
+  try{
+    const res=poseLandmarker.detectForVideo(video,ts);
+    if(res.worldLandmarks&&res.worldLandmarks.length>0){
+      const lm=res.worldLandmarks[0];
+      const noseY=lm[0].y;
+      const noseVis=lm[0].visibility||0;
+      const hipY=(lm[23].y+lm[24].y)/2;
+      const noseZ=lm[0].z;
+      if(debugEl)debugEl.textContent=`nY:${noseY.toFixed(3)} hY:${hipY.toFixed(3)} nZ:${noseZ.toFixed(3)} vis:${noseVis.toFixed(2)} th:${threshold.toFixed(3)} ${inSujood?'سجود':'وقوف'}`;
+      if(!sujoodCooldown&&noseY<hipY+threshold){
+        if(!inSujood){inSujood=true;updateStatus('في السجود','in-sujood')}
+      }else if(inSujood&&noseY>hipY+recovery){
+        inSujood=false;sujoodCooldown=true;sajdaInRaka++;totalSajda++;flashFrames=22;
+        rakaNum.classList.remove('pop');void rakaNum.offsetWidth;rakaNum.classList.add('pop');
+        if(sajdaInRaka>=2){rakaCount++;sajdaInRaka=0}
+        updateUI();updateStatus('جاهز');
+        if(totalSajda>=targetSajda){onComplete();return}
+        setTimeout(()=>{sujoodCooldown=false},400);
+      }else if(noseY>=hipY+threshold){
+        inSujood=false;
+        if(!sujoodCooldown)updateStatus('جاهز');
+      }
+    }
+  }catch(e){}
+}
+
+/* ─── Canvas Drawing ─── */
+function renderCanvas(t){
+  const W=drawCanvas.width,H=drawCanvas.height;
+  drawCtx.clearRect(0,0,W,H);
+  const cx=W/2,cy=H/2,maxR=Math.min(cx,cy)-30;
+
+  /* Islamic ornament lines */
+  drawCtx.save();
+  drawCtx.translate(cx,cy);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    drawCtx.beginPath();drawCtx.moveTo(0,0);
+    drawCtx.lineTo(Math.cos(a)*maxR,Math.sin(a)*maxR);
+    drawCtx.strokeStyle=`rgba(255,255,255,${.03+.015*Math.sin(t*.001+i)})`;
+    drawCtx.lineWidth=1;drawCtx.stroke();
+  }
+  drawCtx.restore();
+
+  /* Concentric circles */
+  for(let i=1;i<=4;i++){
+    const r=maxR*(i/4);
+    drawCtx.beginPath();drawCtx.arc(cx,cy,r,0,Math.PI*2);
+    drawCtx.strokeStyle=`rgba(255,255,255,${.025})`;drawCtx.lineWidth=1;drawCtx.stroke();
+  }
+
+  /* Pulsing main circle */
+  const pulse=Math.sin(t*.003)*.08;
+  const baseR=maxR*.55;
+  const r=baseR*(1+(inSujood?.12:pulse));
+  const lw=inSujood?4:2;
+
+  drawCtx.beginPath();drawCtx.arc(cx,cy,r,0,Math.PI*2);
+  drawCtx.strokeStyle=inSujood?(currentPrayer?currentPrayer.color:'#60a5fa'):`rgba(255,255,255,.12)`;
+  drawCtx.lineWidth=lw;drawCtx.stroke();
+
+  /* Mosque icon + text */
+  drawCtx.save();
+  drawCtx.font='32px serif';drawCtx.textAlign='center';drawCtx.textBaseline='middle';
+  drawCtx.fillText('🕌',cx,cy-22);
+  drawCtx.font='16px Amiri,serif';drawCtx.fillStyle='rgba(255,255,255,.6)';
+  drawCtx.fillText('عداد الصلاة',cx,cy+18);
+  drawCtx.restore();
+
+  /* Flash overlay */
+  if(flashFrames>0){
+    const alpha=(flashFrames/22)*.45;
+    const grad=flashCtx.createRadialGradient(cx,cy,0,cx,cy,maxR);
+    grad.addColorStop(0,`rgba(255,255,255,${alpha})`);
+    grad.addColorStop(1,'rgba(255,255,255,0)');
+    flashCtx.clearRect(0,0,W,H);
+    flashCtx.fillStyle=grad;flashCtx.fillRect(0,0,W,H);
+    flashFrames--;
+  }else{
+    flashCtx.clearRect(0,0,W,H);
+  }
+}
+
+/* ─── Main Loop ─── */
+function loop(t){
+  if(!loopRunning)return;
+  detect();
+  renderCanvas(t||performance.now());
+  setTimeout(loop,33);
+}
+function startLoop(){
+  loopRunning=true;
+  loop(performance.now());
+}
+function stopLoop(){loopRunning=false}
+
+/* ─── Status ─── */
+function updateStatus(txt,cls){
+  statusText.textContent=txt;
+  statusDot.className='status-dot';
+  if(cls)statusDot.classList.add(cls);
+}
+
+/* ─── Complete ─── */
+function onComplete(){
+  stopLoop();stopCamera();
+  statRaka.textContent=rakaCount;
+  statSajda.textContent=totalSajda;
+  completeSub.textContent=currentPrayer.ico+' '+currentPrayer.name;
+  showScreen('screen-complete');
+}
+
+/* ─── Go Home ─── */
+function goHome(){
+  stopLoop();stopCamera();
+  flashCtx.clearRect(0,0,flashCanvas.width,flashCanvas.height);
+  showScreen('screen-select');
+}
+
+/* ─── Sensitivity ─── */
+function updateThreshold(){
+  const s=parseInt(sensSlider.value);
+  threshold=-.28+(.24*s/100);
+  recovery=threshold+.12;
+  sensVal.textContent=s;
+}
+
+/* ─── Event Listeners ─── */
+customStart.addEventListener('click',()=>{
+  const n=parseInt(customInput.value);
+  if(n>0){startPrayer({id:'custom',name:'مخصص',raka:n,ico:'📿',color:'#e2e8f0'})}
+});
+
+backBtn.addEventListener('click',goHome);
+
+pauseBtn.addEventListener('click',()=>{
+  paused=!paused;
+  pauseBtn.textContent=paused?'▶ متابعة':'⏸ إيقاف مؤقت';
+  if(paused){updateStatus('متوقف','stopped')}
+  else{updateStatus(inSujood?'في السجود':'جاهز',inSujood?'in-sujood':'')}
+});
+
+resetBtn.addEventListener('click',()=>{
+  rakaCount=0;sajdaInRaka=0;totalSajda=0;
+  paused=false;inSujood=false;sujoodCooldown=false;flashFrames=0;
+  updateUI();updateStatus('جاهز');
+  pauseBtn.textContent='⏸ إيقاف مؤقت';
+});
+
+restartBtn.addEventListener('click',goHome);
+
+sensSlider.addEventListener('input',updateThreshold);
+
+window.addEventListener('resize',()=>{initStars();renderCanvas(performance.now())});
+
+/* ─── Init ─── */
+buildGrid();
+initStars();
+updateThreshold();
+
+/* Stars animation always runs */
+(function starLoop(t){drawStars(t);requestAnimationFrame(starLoop)})(0);
+
+/* Load model */
+loadModel();
+
+})();
+</script>
+</body>
+</html>
